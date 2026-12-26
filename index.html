@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>へ？ヘ？ー？一？ 文字見分け検定</title>
+<style>
+:root{--paper:#f6f7f2;--card:#fff;--ink:#1d2430;--grid:#8fbfa8;--red:#d23b2f;--green:#1f7a52;--sub:#5d6675}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;touch-action:manipulation}
+#app{height:100vh;height:100dvh;max-width:560px;margin:0 auto;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.screen{display:none;height:100%;flex-direction:column;justify-content:center;gap:clamp(8px,2vh,18px);text-align:center}
+.screen.on{display:flex}
+h1{font-size:clamp(22px,6.5vw,32px);letter-spacing:.06em}
+p{font-size:14px;color:var(--sub);line-height:1.6}
+button,.btn{font:inherit;cursor:pointer;border:2px solid var(--ink);background:var(--card);color:var(--ink);border-radius:8px;padding:clamp(8px,1.8vh,14px) 10px;font-weight:700;text-decoration:none;display:block}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+button small{display:block;font-weight:400;color:var(--sub);font-size:12px}
+.primary,.btn{background:var(--ink);color:#fff}
+.bar{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700}
+.bar button{border:0;background:none;padding:4px;font-size:13px;color:var(--sub)}
+progress{width:100%;height:6px;accent-color:var(--green)}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:10px;position:relative}
+figure{width:min(48%,34vh);display:flex;flex-direction:column;gap:4px}
+figure svg{width:100%;aspect-ratio:1;background:var(--card);border:2px solid var(--grid);display:block}
+figcaption{font-size:13px;font-weight:700;min-height:1.4em}
+#mark{position:absolute;inset:0;margin:auto;width:min(60%,28vh);aspect-ratio:1;pointer-events:none;color:var(--red);opacity:.75}
+#choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#choices button{font-size:clamp(12px,3.3vw,16px);min-height:52px}
+#choices button:disabled{cursor:default;opacity:.45}
+#choices button.ok{opacity:1;border-color:var(--green);background:#dcf0e4}
+#choices button.ng{opacity:1;border-color:var(--red);background:#fbe3e0}
+#msg{font-weight:700;min-height:1.5em;font-size:15px}
+#next{visibility:hidden}
+.samples{display:flex;justify-content:center;gap:8px}
+.samples figure{width:min(30%,15vh)}
+#rank{font-size:clamp(26px,8vw,40px);color:var(--red);font-weight:800}
+#score{font-size:clamp(36px,12vw,56px);font-weight:800;line-height:1.1}
+@media (max-height:520px){.samples,#intro,.samples+p,#start p{display:none}.screen{gap:5px}button,.btn{padding:5px 10px}h1,#score{font-size:28px}#rank{font-size:22px}}
+</style>
+</head>
+<body>
+<main id="app">
+  <section class="screen on" id="start">
+    <h1>文字見分け検定</h1>
+    <p id="intro">そっくりな文字を見抜けますか？<br>左右2文字の正しい組み合わせを<br>4択で答えます（全20問）</p>
+    <p><b>見本</b>（形はフォントで少し変わります）</p>
+    <div class="samples" id="s1"></div>
+    <div class="samples" id="s2"></div>
+    <button data-lv="1">Lv1に挑戦<small>ひらがな「へ」か、カタカナ「ヘ」か</small></button>
+    <button data-lv="2">Lv2に挑戦<small>ハイフン「ー」・漢字「一」・アンダーバー「＿」</small></button>
+  </section>
+
+  <section class="screen" id="quiz">
+    <div class="bar"><span id="num"></span><span id="right"></span><button id="quit">やめる</button></div>
+    <progress id="prog" max="20"></progress>
+    <p>左と右の文字は、それぞれ何？</p>
+    <div id="stage"></div>
+    <div id="msg" aria-live="polite"></div>
+    <div id="choices"></div>
+    <button class="primary" id="next">次の問題へ</button>
+  </section>
+
+  <section class="screen" id="result">
+    <p id="rlv"></p>
+    <div id="score"></div>
+    <p id="detail"></p>
+    <p>あなたの称号は</p>
+    <div id="rank"></div>
+    <p id="comment"></p>
+    <a class="btn" id="share" target="_blank" rel="noopener">結果をXにシェア</a>
+    <button id="retry">同じレベルにもう一度</button>
+    <button id="home">レベル選択に戻る</button>
+  </section>
+</main>
+<script>
+// 文字の形は SIL Open Font License のフォント（M PLUS 1p / BIZ UDゴシック / Zen角ゴシックNew / Noto Sans JP）から抽出
+const GLYPHS = {"m":{"＿":{"d":"M127 -140V-80H873V-140Z","b":[127,-140,873,-80],"u":1000},"へ":{"d":"M95 179 38 231Q151 360 221 447Q302 547 332.5 572.0Q363 597 410 597Q454 597 485.5 575.0Q517 553 621 454Q799 284 961 142L909 82Q736 235 546 416Q474 485 452.5 501.0Q431 517 408.0 517.0Q385 517 365.0 499.0Q345 481 286 408Q174 269 95 179Z","b":[38,82,961,597],"u":1000},"ヘ":{"d":"M38 198Q71 238 113.5 292.5Q156 347 196.0 399.0Q236 451 244 461Q326 573 353.5 600.0Q381 627 418 627Q458 627 488.5 603.0Q519 579 613 478Q780 297 961 115L905 57Q731 232 556 422Q486 498 460.5 521.5Q435 545 418 545Q406 545 385.5 521.0Q365 497 323 441Q315 430 311 424Q186 258 99 151Z","b":[38,57,961,627],"u":1000},"ー":{"d":"M93 322V398H907V322Z","b":[93,322,907,398],"u":1000},"一":{"d":"M53 343V420H947V343Z","b":[53,343,947,420],"u":1000}},"b":{"へ":{"d":"M131 399Q251 546 365 730Q555 1035 666 1307Q726 1456 833 1456Q913 1456 976 1376Q993 1355 1051 1255Q1153 1082 1342 838Q1618 481 1915 215L1806 72Q1477 373 1161 802Q1017 997 903 1191Q857 1270 834 1270Q806 1270 770 1178Q675 936 495 633Q377 434 262 283Z","b":[131,72,1915,1456],"u":2048},"ヘ":{"d":"M141 416Q507 838 747 1417H927Q1257 850 1904 233L1800 88Q1506 365 1229 709Q1009 981 846 1241H837Q604 693 268 297Z","b":[141,88,1904,1417],"u":2048},"ー":{"d":"M156 895H1882V737H156Z","b":[156,737,1882,895],"u":2048},"一":{"d":"M78 907H1970V741H78Z","b":[78,741,1970,907],"u":2048},"＿":{"d":"M0 -246V-195H2048V-246Z","b":[0,-246,2048,-195],"u":2048}},"z":{"＿":{"d":"M0 -104V-64H1000V-104Z","b":[0,-104,1000,-64],"u":1000},"へ":{"d":"M898 151Q870 166 823.5 195.5Q777 225 722.5 262.5Q668 300 613.5 338.5Q559 377 513.5 411.0Q468 445 441 467Q418 487 407.0 489.5Q396 492 373 472Q342 444 296.5 408.5Q251 373 204.5 340.0Q158 307 122 284L73 339Q100 351 137.5 374.0Q175 397 215.5 425.5Q256 454 292.0 482.5Q328 511 351 532Q383 562 407.0 559.0Q431 556 465 527Q489 507 533.5 474.0Q578 441 634.0 402.0Q690 363 748.0 325.5Q806 288 857.0 258.0Q908 228 942 214Q937 210 927.5 197.0Q918 184 909.5 170.5Q901 157 898 151Z","b":[73,151,942,559],"u":1000},"ヘ":{"d":"M869 132Q851 145 819.5 169.5Q788 194 748.5 226.0Q709 258 667.0 292.5Q625 327 586.0 359.5Q547 392 517.0 418.5Q487 445 471 459Q451 478 440.0 478.0Q429 478 406 460Q381 439 343.5 414.5Q306 390 265.0 365.5Q224 341 186.0 321.5Q148 302 122 291L83 350Q113 361 154.0 381.0Q195 401 239.0 426.0Q283 451 322.0 477.0Q361 503 388 526Q420 552 442.5 552.0Q465 552 497 520Q515 503 554.5 470.0Q594 437 644.5 396.0Q695 355 747.5 314.5Q800 274 846.0 241.0Q892 208 921 191Q915 186 904.0 174.5Q893 163 883.0 151.0Q873 139 869 132Z","b":[83,132,921,552],"u":1000},"ー":{"d":"M97 346V411Q132 411 196.0 410.5Q260 410 340.0 409.5Q420 409 505.0 409.0Q590 409 669.0 409.0Q748 409 810.0 409.5Q872 410 904 411V346Q871 347 809.5 347.5Q748 348 670.5 348.5Q593 349 509.5 349.0Q426 349 346.5 348.5Q267 348 202.0 347.5Q137 347 97 346Z","b":[97,346,904,411],"u":1000},"一":{"d":"M74 344V411H926V344Z","b":[74,344,926,411],"u":1000}},"n":{"へ":{"d":"M56 274Q75 289 91.5 304.5Q108 320 128 340Q148 361 172.5 390.5Q197 420 223.5 453.5Q250 487 276.0 520.0Q302 553 324 579Q368 630 409.5 635.0Q451 640 500 590Q531 559 565.0 518.5Q599 478 634.5 437.0Q670 396 701 361Q724 336 753.0 305.0Q782 274 815.0 240.5Q848 207 882.5 173.0Q917 139 951 110L887 37Q850 73 808.5 116.5Q767 160 727.0 205.0Q687 250 652 288Q620 325 585.5 366.5Q551 408 519.5 446.0Q488 484 465 510Q443 533 428.0 539.0Q413 545 399.5 536.5Q386 528 368 507Q351 485 328.0 455.0Q305 425 280.0 393.0Q255 361 231.5 330.0Q208 299 189 276Q174 256 157.5 235.5Q141 215 130 199Z","b":[56,37,951,635],"u":1000},"ヘ":{"d":"M62 282Q82 298 97.5 313.5Q113 329 133 348Q151 366 174.5 394.0Q198 422 225.5 455.0Q253 488 280.0 521.0Q307 554 330 582Q370 629 409.0 634.5Q448 640 499 591Q529 563 565.5 525.5Q602 488 638.5 450.5Q675 413 704 382Q738 346 780.0 300.5Q822 255 866.0 208.0Q910 161 948 119L879 46Q844 90 804.0 136.5Q764 183 726.0 227.5Q688 272 656 308Q634 332 607.0 361.5Q580 391 553.0 420.0Q526 449 502.5 473.5Q479 498 463 513Q434 542 415.5 539.5Q397 537 371 506Q353 484 330.0 454.5Q307 425 282.0 393.5Q257 362 234.0 333.0Q211 304 194 283Q179 264 163.5 242.5Q148 221 137 206Z","b":[62,46,948,635],"u":1000},"ー":{"d":"M102 433Q117 432 139.0 430.5Q161 429 187.5 428.5Q214 428 241 428Q257 428 290.5 428.0Q324 428 369.0 428.0Q414 428 464.5 428.0Q515 428 565.5 428.0Q616 428 661.5 428.0Q707 428 740.0 428.0Q773 428 789 428Q827 428 854.0 430.0Q881 432 897 433V335Q882 336 852.5 338.0Q823 340 790 340Q774 340 740.0 340.0Q706 340 661.5 340.0Q617 340 566.0 340.0Q515 340 464.5 340.0Q414 340 369.5 340.0Q325 340 291.0 340.0Q257 340 241 340Q200 340 163.0 338.5Q126 337 102 335Z","b":[102,335,897,433],"u":1000},"一":{"d":"M44 431H960V349H44Z","b":[44,349,960,431],"u":1000},"＿":{"d":"M1000 -79V-120H0V-79Z","b":[0,-120,1000,-79],"u":1000}}};
+const LEVELS = {
+  1:{chars:["へ","ヘ"], names:{"へ":"ひらがな","ヘ":"カタカナ"}, fonts:["m","b","z"]},
+  2:{chars:["ー","一","＿"], names:{"ー":"ハイフン","一":"漢字","＿":"アンダーバー"}, fonts:["n","b","m","z"]}
+};
+// [正答率の下限, 称号, コメント]
+const RANKS = [
+  [100,"文字の神","全問正解。あなたの目はごまかせません。"],
+  [85,"凄腕の校正者","ほぼ完璧な眼力です。"],
+  [70,"文字鑑定士","かなりの観察力です。"],
+  [50,"見習い校正者","半分以上は見抜けました。"],
+  [30,"そっくりさんに翻弄される人","見本を思い出してもう一度！"],
+  [0,"全部同じに見える人","大丈夫、本当にそっくりです。"]
+];
+const $ = id => document.getElementById(id);
+const shuffle = a => { for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]} return a; };
+const pick = a => a[Math.random()*a.length|0];
+let lv, qs, n, score, answered;
+
+// フォントに依存しないようSVGで描画。上下位置は中央にそろえる（＿の位置ずらし）
+function glyph(font, ch){
+  const g = GLYPHS[font][ch], u = g.u, cy = (g.b[1]+g.b[3])/2;
+  return `<svg viewBox="0 ${-u/2} ${u} ${u}" aria-hidden="true"><path transform="translate(0 ${cy}) scale(1 -1)" d="${g.d}"/></svg>`;
+}
+const fig = (font,ch,cap) => `<figure>${glyph(font,ch)}<figcaption>${cap}</figcaption></figure>`;
+function show(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id)); }
+
+// 20問ぶんを作成（各文字がほぼ均等に出る）
+function makeQuestions(level){
+  const L = LEVELS[level];
+  const pairs = [];
+  const all = L.chars.flatMap(a => L.chars.map(b => [a,b]));
+  while(pairs.length < 20) pairs.push(...shuffle([...all]));
+  return shuffle(pairs.slice(0,20)).map((pair,i)=>{
+    let options = all;
+    if(level === 2){ // 9通りから、片方だけ合っているものを含む4択を作る
+      const [a,b] = pair;
+      const x = pick(L.chars.filter(c=>c!==a)), y = pick(L.chars.filter(c=>c!==b));
+      options = shuffle([[a,b],[x,b],[a,y],[x,y]]);
+    }
+    return {pair, options, font:L.fonts[i % L.fonts.length]};
+  });
+}
+
+function start(level){
+  lv = level; qs = makeQuestions(lv); n = 0; score = 0;
+  show("quiz"); render();
+}
+
+function render(){
+  answered = false;
+  const q = qs[n], names = LEVELS[lv].names;
+  $("num").textContent = `Lv${lv}　第${n+1}問 / 20`;
+  $("right").textContent = `正解 ${score}`;
+  $("prog").value = n;
+  $("msg").textContent = "";
+  $("next").style.visibility = "hidden";
+  $("stage").innerHTML = fig(q.font,q.pair[0],"左") + fig(q.font,q.pair[1],"右");
+  $("choices").innerHTML = "";
+  q.options.forEach(o=>{
+    const b = document.createElement("button");
+    b.textContent = `${names[o[0]]}｜${names[o[1]]}`;
+    b.onclick = () => answer(o,b);
+    $("choices").appendChild(b);
+  });
+}
+
+function answer(o,btn){
+  if(answered) return;
+  answered = true;
+  const q = qs[n], names = LEVELS[lv].names;
+  const ok = o[0]===q.pair[0] && o[1]===q.pair[1];
+  if(ok) score++;
+  [...$("choices").children].forEach((b,i)=>{
+    b.disabled = true;
+    if(q.options[i].join()===q.pair.join()) b.classList.add("ok");
+  });
+  if(!ok) btn.classList.add("ng");
+  document.querySelectorAll("#stage figcaption").forEach((c,i)=> c.textContent = `${names[q.pair[i]]}「${q.pair[i]}」`);
+  const shape = ok ? '<circle cx="50" cy="50" r="42"/>' : '<path d="M15 15L85 85M85 15L15 85"/>';
+  $("stage").insertAdjacentHTML("beforeend",`<svg id="mark" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="7">${shape}</svg>`);
+  $("msg").textContent = ok ? "正解！" : "残念！";
+  $("right").textContent = `正解 ${score}`;
+  $("prog").value = n+1;
+  $("next").textContent = n===19 ? "結果を見る" : "次の問題へ";
+  $("next").style.visibility = "visible";
+}
+
+function finish(){
+  const rate = score*100/20;
+  const [,title,comment] = RANKS.find(r=>rate>=r[0]);
+  $("rlv").textContent = `Lv${lv} の結果`;
+  $("score").textContent = `${rate}%`;
+  $("detail").textContent = `20問中 ${score}問正解`;
+  $("rank").textContent = title;
+  $("comment").textContent = comment;
+  const p = new URLSearchParams({text:`文字見分け検定 Lv${lv}に挑戦！\n正答率${rate}%（${score}/20）\n称号は「${title}」でした。\n#文字見分け検定`});
+  if(location.protocol.startsWith("http")) p.set("url", location.href.split("#")[0]);
+  $("share").href = "https://x.com/intent/tweet?" + p;
+  show("result");
+}
+
+$("s1").innerHTML = LEVELS[1].chars.map(c=>fig("m",c,LEVELS[1].names[c])).join("");
+$("s2").innerHTML = LEVELS[2].chars.map(c=>fig("n",c,LEVELS[2].names[c])).join("");
+document.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>start(+b.dataset.lv));
+$("next").onclick = () => { if(!answered) return; if(++n<20) render(); else finish(); };
+$("quit").onclick = $("home").onclick = () => show("start");
+$("retry").onclick = () => start(lv);
+document.addEventListener("keydown",e=>{ // PC：1〜4で回答、Enterで次へ
+  if(!$("quiz").classList.contains("on") || e.repeat) return;
+  const b = $("choices").children[+e.key-1];
+  if(b) b.click();
+  else if(e.key==="Enter" && answered && document.activeElement.tagName!=="BUTTON") $("next").click();
+});
+</script>
+</body>
+</html>
